@@ -17,10 +17,6 @@ src_dir = Path(__file__).resolve().parent
 models_dir = (src_dir / 'models').resolve()
 
 N = 6
-BATCH_SIZE = 64
-SHUFFLE_SIZE = 100
-EPOCHS = 20
-VALIDATION_SPLIT = 0.1
 
 class Digit:
     """
@@ -289,19 +285,27 @@ class Digit:
 class ExactModel(keras.Model):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+
+        self.reshape = layers.Reshape((N, N, 1))
+
+        # The features layer will have output shape (N, N, 12).
+        # The value at position (i,j,k) will be one if the 3x3 patch of 
+        # the input image centered at (i,j) matches feature k, and zero otherwise.
+        # The features are defined by the following 3x3 kernels and biases:
+
         features_spec = [
-                [[ 0, -1,  0], [ 1,  1,  1], [ 0, -1,  0], -2,"HM","horizontal middle","Reds"],
-                [[ 0, -1,  0], [-1,  1,  1], [ 0, -1,  0], -1,"HL","horizontal left end","Reds"],
-                [[ 0, -1,  0], [ 1,  1, -1], [ 0, -1,  0], -1,"HR","horizontal right end","Reds"],
-                [[ 0,  1,  0], [-1,  1, -1], [ 0,  1,  0], -2,"VM","vertical middle","Blues"],
-                [[ 0, -1,  0], [-1,  1, -1], [ 0,  1,  0], -1,"VT","vertical top end","Blues"],
-                [[ 0,  1,  0], [-1,  1, -1], [ 0, -1,  0], -1,"VB","vertical bottom end","Blues"],
-                [[-1, -1,  0], [-1,  1,  1], [ 0,  1, -1], -2,"TL","top left corner","Greens"],
-                [[ 0, -1, -1], [ 1,  1, -1], [-1,  1,  0], -2,"TR","top right corner","Greens"],
-                [[ 0,  1, -1], [-1,  1,  1], [-1, -1,  0], -2,"BL","bottom left corner","Greens"],
-                [[-1,  1,  0], [ 1,  1, -1], [ 0, -1, -1], -2,"BR","bottom right corner","Greens"],
-                [[-1,  1, -1], [-1,  1,  1], [-1,  1, -1], -3,"RT","right tee","Purples"],
-                [[-1,  1, -1], [ 1,  1, -1], [-1,  1, -1], -3,"LT","left tee","Purples"]
+                [[ 0, -1,  0], [ 1,  1,  1], [ 0, -1,  0], -2,"HM","horizontal middle","Reds"],    # 0
+                [[ 0, -1,  0], [-1,  1,  1], [ 0, -1,  0], -1,"HL","horizontal left end","Reds"],  # 1
+                [[ 0, -1,  0], [ 1,  1, -1], [ 0, -1,  0], -1,"HR","horizontal right end","Reds"], # 2
+                [[ 0,  1,  0], [-1,  1, -1], [ 0,  1,  0], -2,"VM","vertical middle","Blues"],     # 3
+                [[ 0, -1,  0], [-1,  1, -1], [ 0,  1,  0], -1,"VT","vertical top end","Blues"],    # 4
+                [[ 0,  1,  0], [-1,  1, -1], [ 0, -1,  0], -1,"VB","vertical bottom end","Blues"], # 5
+                [[-1, -1,  0], [-1,  1,  1], [ 0,  1, -1], -2,"TL","top left corner","Greens"],    # 6
+                [[ 0, -1, -1], [ 1,  1, -1], [-1,  1,  0], -2,"TR","top right corner","Greens"],   # 7
+                [[ 0,  1, -1], [-1,  1,  1], [-1, -1,  0], -2,"BL","bottom left corner","Greens"], # 8
+                [[-1,  1,  0], [ 1,  1, -1], [ 0, -1, -1], -2,"BR","bottom right corner","Greens"],# 9
+                [[-1,  1, -1], [-1,  1,  1], [-1,  1, -1], -3,"RT","right tee","Purples"],         # 10
+                [[-1,  1, -1], [ 1,  1, -1], [-1,  1, -1], -3,"LT","left tee","Purples"]           # 11
         ]
         features_weights = (np.array([f[0:3] for f in features_spec]).
                             transpose((1, 2, 0)).reshape((3, 3, 1, 12)))
@@ -310,24 +314,56 @@ class ExactModel(keras.Model):
         self.feature_names = [f[5] for f in features_spec]
         self.feature_colors = [f[6] for f in features_spec]
 
+        self.features = layers.Conv2D(
+            filters=12, 
+            kernel_size=[3, 3], 
+            strides=[1, 1], 
+            padding='same', 
+            activation='relu',
+            kernel_initializer=initializers.Constant(features_weights), # type: ignore[call-overload]
+            bias_initializer=initializers.Constant(features_bias) # type: ignore[call-overload]
+        ) 
+
+        # The counts layer is set up as a 2D convolution but with patch size 
+        # equal to the whole image, so it is equivalent to a reshape followed
+        # by a dense layer. The output shape is (1, 1, 12).  For k < 10, 
+        # the value at position (0, 0, k) is the number of times a certain 
+        # feature appears in the image.  We omit features 0 and 3, so this
+        # gives only 10 values.  In position (0, 0, 10) we have a number n
+        # which reflects the relative position of any corners.  In position
+        # (0,0,11) whe have max(n-1,0), so we can subtract these two values
+        # to get a number in {0,1} which we use to distinguish 2 from 5. 
         counts_weights = np.zeros((N, N, 12, 12))
         for j in range(N):
             for k in range(N):
-                counts_weights[j, k, 1, 0] = 1
-                counts_weights[j, k, 2, 1] = 1
-                for p in range(8):
-                    counts_weights[j, k, p + 4, p + 2] = 1
-                    counts_weights[j, k, 6, 10] =  j
-                    counts_weights[j, k, 7, 10] = -j
-                    counts_weights[j, k, 8, 10] =  j
-                    counts_weights[j, k, 9, 10] = -j
-                    counts_weights[j, k, 6, 11] =  j
-                    counts_weights[j, k, 7, 11] = -j
-                    counts_weights[j, k, 8, 11] =  j
-                    counts_weights[j, k, 9, 11] = -j
+                for p, q in enumerate([1,2,4,5,6,7,8,9,10,11]):
+                    counts_weights[j, k, q, p] = 1
+                counts_weights[j, k, 6, 10] =  j 
+                counts_weights[j, k, 7, 10] = -j
+                counts_weights[j, k, 8, 10] =  j
+                counts_weights[j, k, 9, 10] = -j
+                counts_weights[j, k, 6, 11] =  j
+                counts_weights[j, k, 7, 11] = -j
+                counts_weights[j, k, 8, 11] =  j
+                counts_weights[j, k, 9, 11] = -j
         counts_bias = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1])
 
-        output_weights = np.array([
+        self.counts = keras.layers.Conv2D(
+            filters=12, 
+            kernel_size=[N, N], 
+            strides=[1, 1], 
+            padding='valid', 
+            activation='relu',
+            kernel_initializer=initializers.Constant(counts_weights), # type: ignore[call-overload]
+            bias_initializer=initializers.Constant(counts_bias) # type: ignore[call-overload]
+        )
+
+        # The output layer is a dense layer which outputs a one-hot encoding
+        # of the digit.  To explain the matrix W given below, 
+        # put f=[1,2,4,5,6,7,8,9,10,11].  Then for j < 10, the entry 
+        # W[i,j] is 1 if digit i has one or more of feature f[j] and -1 if it 
+        # does not.  The last two columns of W are used to distinguish 2 from 5.
+        out_weights = np.array([
             [-1, -1, -1, -1,  1,  1,  1,  1, -1, -1,  0,  0],
             [-1, -1,  1,  1, -1, -1, -1, -1, -1, -1,  0,  0],
             [ 1,  1, -1, -1,  1,  1,  1,  1, -1, -1,  1, -1],
@@ -339,34 +375,16 @@ class ExactModel(keras.Model):
             [-1, -1, -1, -1,  1,  1,  1,  1,  1,  1,  0,  0],
             [-1, -1, -1,  1,  1,  1,  1, -1, -1,  1,  0,  0]
         ]).transpose()
-        output_bias = np.array([-3, -1, -6, -5, -4, -5, -4, -2, -5, -4])
-
-        self.reshape = layers.Reshape((N, N, 1))
-        self.features = layers.Conv2D(
-            filters=12, 
-            kernel_size=[3, 3], 
-            strides=[1, 1], 
-            padding='same', 
-            activation='relu',
-            kernel_initializer=initializers.Constant(features_weights), # type: ignore[call-overload]
-            bias_initializer=initializers.Constant(features_bias) # type: ignore[call-overload]
-        ) 
-        self.counts = keras.layers.Conv2D(
-            filters=12, 
-            kernel_size=[N, N], 
-            strides=[1, 1], 
-            padding='valid', 
-            activation='relu',
-            kernel_initializer=initializers.Constant(counts_weights), # type: ignore[call-overload]
-            bias_initializer=initializers.Constant(counts_bias) # type: ignore[call-overload]
-        )
+        out_bias = np.array([-3, -1, -6, -5, -4, -5, -4, -2, -5, -4])
 
         self.out = keras.layers.Dense(
             units=10, 
             activation='relu',
-            kernel_initializer=initializers.Constant(output_weights), # type: ignore[call-overload]
-            bias_initializer=initializers.Constant(output_bias) # type: ignore[call-overload]
+            kernel_initializer=initializers.Constant(out_weights), # type: ignore[call-overload]
+            bias_initializer=initializers.Constant(out_bias) # type: ignore[call-overload]
         )
+
+        self(np.zeros((1, N, N)), training=False) # type: ignore[arg-type]
 
     def call(self, x, training=False):
         y = self.reshape(x)
@@ -396,8 +414,6 @@ class ExactModel(keras.Model):
             (4, 1), (4, 2), (4, 3), (4, 4),
             (2, 1), (3, 1)
         ]
-#        features_model = keras.Model(inputs=self.input, outputs=self.layers[2].output)
-#        f = features_model(img.reshape((1, N, N, 1)))[0].numpy()
         f = self.extract_features(img.reshape((1, N, N)))[0]
         fig = make_subplots(
             rows=4, cols=4,
@@ -436,7 +452,7 @@ class ApproxModel(keras.Model):
         self.r = r
         self.reshape = keras.layers.Reshape((N, N, 1))
         self.features = keras.layers.Conv2D(p, [3, 3], [1, 1], 'same', activation='relu')
-        self.counts = keras.layers.Conv2D(q, [N, N], [1, 1], 'valid', activation='relu')
+        self.embedding = keras.layers.Conv2D(q, [N, N], [1, 1], 'valid', activation='relu')
         self.out = keras.layers.Dense(10, activation='softmax')
         opt = keras.optimizers.Adam(learning_rate=r)
         self.compile(loss="categorical_crossentropy", optimizer=opt, metrics=["accuracy"])
@@ -444,7 +460,7 @@ class ApproxModel(keras.Model):
     def call(self, x, training=False):
         y = self.reshape(x)
         y = self.features(y, training=training)
-        y = self.counts(y, training=training)
+        y = self.embedding(y, training=training)
         y = self.out(y, training=training)
         return y
     
@@ -456,7 +472,7 @@ class ApproxModel(keras.Model):
     def extract_embedding(self, x):
         y = self.reshape(x)
         y = self.features(y, training=False)
-        y = self.counts(y, training=False)
+        y = self.embedding(y, training=False)
         return ops.convert_to_numpy(y)
 
     def get_config(self):
@@ -464,7 +480,7 @@ class ApproxModel(keras.Model):
         config.update({"p": self.p, "q": self.q, "r": self.r})
         return config
 
-    def train(self, epochs: int = EPOCHS, verbose = 1):
+    def train(self, epochs: int = 100, verbose = 1):
         x, y = Digit.xy_dataset()
         self.fit(x, y.reshape(-1,1,1,10), epochs=epochs, verbose=verbose) # type: ignore[arg-type]
 
@@ -540,8 +556,6 @@ class ApproxModel(keras.Model):
         ls = self.layers[:3]
         x = img.reshape((1, N, N))
         f : np.ndarray = self.extract_features(x) # type: ignore[call-overload]
-#        features_model = tf.keras.Model(inputs=self.input, outputs=self.layers[2].output)
-#        f = tf.math.sigmoid(features_model(img.reshape((1, N, N))))[0].numpy()
         if f.shape[-1] in (3, 4):
             fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.1)
             fig.add_trace(
