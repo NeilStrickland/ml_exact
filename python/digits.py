@@ -443,6 +443,7 @@ class ExactModel(keras.Model):
         fig.update_layout(width=600, height=600, margin=dict(l=0, r=0, t=0, b=0))
         return fig
 
+N=6
 @keras.saving.register_keras_serializable()
 class ApproxModel(keras.Model):
     def __init__(self, p=3, q=3, r=0.001, **kwargs):
@@ -450,28 +451,31 @@ class ApproxModel(keras.Model):
         self.p = p
         self.q = q
         self.r = r
-        self.reshape = keras.layers.Reshape((N, N, 1))
-        self.features = keras.layers.Conv2D(p, [3, 3], [1, 1], 'same', activation='relu')
-        self.embedding = keras.layers.Conv2D(q, [N, N], [1, 1], 'valid', activation='relu')
-        self.out = keras.layers.Dense(10, activation='softmax')
+        self.reshape0 = keras.layers.Reshape((N, N, 1), name='reshape0')
+        self.features = keras.layers.Conv2D(p, [3, 3], [1, 1], 'same', activation='relu', name='features')
+        self.reshape1 = keras.layers.Reshape((N * N * p,), name='reshape1')
+        self.embedding = keras.layers.Dense(q, activation='relu', name='embedding')
+        self.out = keras.layers.Dense(10, activation='softmax', name='out')
         opt = keras.optimizers.Adam(learning_rate=r)
         self.compile(loss="categorical_crossentropy", optimizer=opt, metrics=["accuracy"])
 
     def call(self, x, training=False):
-        y = self.reshape(x)
+        y = self.reshape0(x)
         y = self.features(y, training=training)
+        y = self.reshape1(y)
         y = self.embedding(y, training=training)
         y = self.out(y, training=training)
         return y
     
     def extract_features(self, x):
-        y = self.reshape(x)
+        y = self.reshape0(x)
         y = self.features(y, training=False)
         return ops.convert_to_numpy(ops.sigmoid(y)[0]) # type: ignore[call-overload]
 
     def extract_embedding(self, x):
-        y = self.reshape(x)
+        y = self.reshape0(x)
         y = self.features(y, training=False)
+        y = self.reshape1(y)
         y = self.embedding(y, training=False)
         return ops.convert_to_numpy(y)
 
@@ -482,7 +486,7 @@ class ApproxModel(keras.Model):
 
     def train(self, epochs: int = 100, verbose = 1):
         x, y = Digit.xy_dataset()
-        self.fit(x, y.reshape(-1,1,1,10), epochs=epochs, verbose=verbose) # type: ignore[arg-type]
+        self.fit(x, y, epochs=epochs, verbose=verbose) # type: ignore[arg-type]
 
     def check(self):
         x, y = Digit.xy_dataset()
@@ -543,11 +547,11 @@ class ApproxModel(keras.Model):
                 name=str(d),
             ))
         fig.update_layout(
-            width=800, height=800,
+            width=600, height=600,
             scene=dict(
-                xaxis_title="Feature 1",
-                yaxis_title="Feature 2",
-                zaxis_title="Feature 3",
+                xaxis_title="x",
+                yaxis_title="y",
+                zaxis_title="z",
             ),
         )
         return fig
@@ -556,28 +560,28 @@ class ApproxModel(keras.Model):
         ls = self.layers[:3]
         x = img.reshape((1, N, N))
         f : np.ndarray = self.extract_features(x) # type: ignore[call-overload]
-        if f.shape[-1] in (3, 4):
-            fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.1)
-            fig.add_trace(
-                go.Heatmap(z=img, colorscale="Greys", showscale=False),
-                row=1, col=1,
-            )
-            rgb = np.clip(f * 255, 0, 255).astype(np.uint8)
-            fig.add_trace(go.Image(z=rgb), row=1, col=2)
-        else:
-            fig = make_subplots(rows=1, cols=f.shape[-1] + 1, horizontal_spacing=0.1)
-            fig.add_trace(
-                go.Heatmap(z=img, colorscale="Greys", showscale=False),
-                row=1, col=1,
-            )
-            for i in range(f.shape[-1]):
-                fig.add_trace(
-                    go.Heatmap(z=f[:, :, i], colorscale="Greys", showscale=False),
-                    row=1, col=i + 2,
-                )
+        fig = make_subplots(rows=2, cols=3, horizontal_spacing=0.1)
+        fig.add_trace(
+            go.Heatmap(z=img, colorscale="Greys", showscale=False),
+            row=1, col=1,
+        )
+        rgb = np.clip(f * 255, 0, 255).astype(np.uint8)
+        fig.add_trace(go.Image(z=rgb), row=1, col=3)
+        fig.add_trace(
+            go.Heatmap(z=f[:, :, 0], colorscale="Reds", showscale=False),
+            row=2, col=1,
+        )
+        fig.add_trace(
+            go.Heatmap(z=f[:, :, 1], colorscale="Greens", showscale=False),
+            row=2, col=2,
+        )
+        fig.add_trace(
+            go.Heatmap(z=f[:, :, 2], colorscale="Blues", showscale=False),
+            row=2, col=3,
+        )
         fig.update_xaxes(showticklabels=False, showgrid=False, zeroline=False)
         fig.update_yaxes(showticklabels=False, showgrid=False, zeroline=False, autorange="reversed")
-        fig.update_layout(width=800, height=400, margin=dict(l=0, r=0, t=0, b=0))
+        fig.update_layout(width=600, height=400, margin=dict(l=0, r=0, t=0, b=0))
         return fig
 
     def show_features_chart(self):
@@ -605,6 +609,5 @@ class ApproxModel(keras.Model):
         fig.update_yaxes(showticklabels=False, showgrid=False, zeroline=False, autorange="reversed")
         fig.update_layout(width=800, height=800, margin=dict(l=0, r=0, t=0, b=0))
         return fig
-
 
 
