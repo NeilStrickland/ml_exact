@@ -1,0 +1,648 @@
+%\def\HO{1}
+\ifx\HO\undefined
+\documentclass[9pt,xcolor={usenames,dvipsnames}]{beamer}
+\else
+\documentclass[9pt,handout,xcolor={usenames,dvipsnames}]{beamer}
+\fi
+\usepackage{beamerthemesplit}
+\usetheme[headheight=0pt,footheight=0pt]{boxes}
+\setbeamercovered{transparent} 
+
+\usepackage{tikz}
+\usetikzlibrary{cd}
+
+\newcommand{\cola}{Black}
+\newcommand{\colb}{BrickRed}
+\newcommand{\colc}{BrickRed}
+\newcommand{\cold}{Black}
+\newcommand{\cole}{Cyan}
+\newcommand{\colf}{Cyan}
+\newcommand{\colg}{OliveGreen}
+\newcommand{\colh}{OliveGreen}
+\newcommand{\coli}{OliveGreen}
+\newcommand{\colj}{OliveGreen}
+\newcommand{\colk}{Purple}
+\newcommand{\coll}{Purple}
+
+\newcommand{\fr}[4]{\fill (#1,#2) rectangle (#3,#4);}
+\newcommand{\fg}[4]{\fill[gray] (#1,#2) rectangle (#3,#4);}
+\newcommand{\gr}[1]{\foreach \i in {0,1,...,#1} {\draw(\i,0) -- (\i,#1); \draw(0,\i) -- (#1,\i);}}
+
+\title{Tiny neural networks}
+\author{Neil Strickland}
+
+\begin{document}
+%\includeonlyframes{current}
+
+\frame{\titlepage}
+
+\begin{frame}[t]
+ \frametitle{The idea}
+ \begin{itemize}
+  \pause\item Frontier models use huge neural networks with up to a trillion parameters.
+  \pause\item These are ``grown'', not ``built''. \\
+   We have limited understanding of how they work.
+  \pause\item I hoped to gain insight by building some tiny models to do easy things.
+  \pause\item In some cases the weights were designed by hand,not learned by training.
+  \pause\item This talk will describe one model in detail and mention some others briefly.
+  \pause\item Some of the work was done by my MSc student Hector Leitch.
+  \pause\item Code (Python/Keras/Tensorflow) is at \url{https://github.com/NeilStrickland/ml_exact}.
+  \pause\item These slides are at \url{https://strickland1.org/talks}.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{MNIST}
+ \begin{itemize}
+  \pause\item The MNIST dataset contains 70000 images of handwritten digits. 
+  \pause\item Recognising these is a standard exercise for machine learning systems.
+ \end{itemize}
+ \[ \includegraphics[scale=0.5]{images/mnist.jpg} \]
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Baby MNIST} 
+ \begin{itemize}
+  \pause\item 
+   An easier version: $6\times 6$ pixel pure black-and-white images.
+   \begin{center}
+    \begin{tikzpicture}[scale=0.12]
+     \begin{scope}[shift={( 0, 0)}] \gr{6} \fr0041\fr0546\fr0015\fr4056 \end{scope}
+     \begin{scope}[shift={( 8, 0)}] \gr{6} \fr4356 \end{scope}
+     \begin{scope}[shift={(16, 0)}] \gr{6} \fr2152\fr2234\fr3346\fr1536 \end{scope}
+     \begin{scope}[shift={(24, 0)}] \gr{6} \fr0142\fr3246\fr1334\fr1536 \end{scope}
+     \begin{scope}[shift={(32, 0)}] \gr{6} \fr0253\fr0316\fr5065 \end{scope}
+     \begin{scope}[shift={(40, 0)}] \gr{6} \fr3061\fr5163\fr3253\fr3346\fr4556 \end{scope}
+     \begin{scope}[shift={(48, 0)}] \gr{6} \fr1041\fr1125\fr2243\fr3142 \end{scope}
+     \begin{scope}[shift={(56, 0)}] \gr{6} \fr5066\fr3556 \end{scope}
+     \begin{scope}[shift={(64, 0)}] \gr{6} \fr0041\fr0243\fr0445\fr0015\fr3045 \end{scope}
+     \begin{scope}[shift={(72, 0)}] \gr{6} \fr1364\fr1566\fr1425\fr5266 \end{scope}
+     \begin{scope}[shift={( 0, 8)}] \gr{6} \fr2253\fr2455\fr2334\fr4354 \end{scope}
+     \begin{scope}[shift={( 8, 8)}] \gr{6} \fr1026 \end{scope}
+     \begin{scope}[shift={(16, 8)}] \gr{6} \fr1041\fr1123\fr2253\fr4355\fr3445 \end{scope}
+     \begin{scope}[shift={(24, 8)}] \gr{6} \fr3061\fr4263\fr3465\fr5065 \end{scope}
+     \begin{scope}[shift={(32, 8)}] \gr{6} \fr0416\fr1425\fr2336 \end{scope}
+     \begin{scope}[shift={(40, 8)}] \gr{6} \fr2051\fr4153\fr2243\fr2335\fr3455 \end{scope}
+     \begin{scope}[shift={(48, 8)}] \gr{6} \fr1051\fr1455\fr1026\fr4055 \end{scope}
+     \begin{scope}[shift={(56, 8)}] \gr{6} \fr0435\fr2134 \end{scope}
+     \begin{scope}[shift={(64, 8)}] \gr{6} \fr3061\fr3364\fr3566\fr3046\fr5066 \end{scope}
+     \begin{scope}[shift={(72, 8)}] \gr{6} \fr1334\fr1536\fr1425\fr3046 \end{scope}
+    \end{tikzpicture}
+   \end{center}
+
+  \pause\item Each digit is drawn in a standard way.  \\
+   Only the lengths of lines, and the position in the $6\times 6$ box, are variable.
+  \pause\item There are only 3455 possible images satisfying these rules.
+  \pause\item Goal: build a network that takes a $6\times 6$ binary array as input,\\
+   and produces a vector of length $10$.  
+  \pause\item If the image shows the digit $8$ (for example), \\ then the
+   output vector should have a $1$ in position $8$ and zeros
+   elsewhere.  
+  \pause\item One version: design the weights of the neural network by hand.
+  \pause\item Another version: set the weights by iterative training.
+  \pause\item The hand-designed network has $5446$ parameters.  We can
+   achieve perfect performance with a trained network of only $397$ parameters.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Top left corners}
+ \begin{center}
+  \begin{tikzpicture}[scale=0.5]
+   \begin{scope}[scale=0.5] 
+    \draw[white] (0,-2) rectangle (6,6);
+    \uncover<2->{
+     \gr{6} 
+     \fr3061\fr5163\fr3253\fr3345\fr4455 
+     \draw[ultra thick,red] (2,3) rectangle (5,6); 
+     \draw(3.0,-1.2) node{digit};
+    }
+   \end{scope}
+   \begin{scope}[shift={(5,0)}]
+    \uncover<3->{
+     \gr{3} \fr1022\fr2132\fg0011\fg2233 
+     \draw(1.5,-0.6) node{mask};
+    }
+   \end{scope}
+   \begin{scope}[shift={(10,0)}]
+    \uncover<4->{
+     \gr{3} 
+     \draw (0.5,0.5) node{$0$};
+     \draw (1.5,0.5) node{$1$};
+     \draw (2.5,0.5) node{$0$};
+     \draw (0.5,1.5) node{$0$};
+     \draw (1.5,1.5) node{$1$};
+     \draw (2.5,1.5) node{$1$};
+     \draw (0.5,2.5) node{$0$};
+     \draw (1.5,2.5) node{$0$};
+     \draw (2.5,2.5) node{$0$};
+     \draw[ultra thick,red] (0,0) rectangle (3,3); 
+     \draw(1.5,-0.6) node{digit matrix};
+    }
+   \end{scope}
+   \begin{scope}[shift={(15,0)}]
+    \draw[white] (0,-1) rectangle (3,3);
+    \uncover<5->{
+     \gr{3} 
+     \draw (0.5,0.5) node{$0$};
+     \draw (1.5,0.5) node{$+1$};
+     \draw (2.5,0.5) node{$-1$};
+     \draw (0.5,1.5) node{$-1$};
+     \draw (1.5,1.5) node{$+1$};
+     \draw (2.5,1.5) node{$+1$};
+     \draw (0.5,2.5) node{$-1$};
+     \draw (1.5,2.5) node{$-1$};
+     \draw (2.5,2.5) node{$0$};
+     \draw[ultra thick,red] (0,0) rectangle (3,3); 
+     \draw(1.5,-0.6) node{mask matrix};
+    }
+   \end{scope}
+  \end{tikzpicture}
+  \begin{itemize}
+   \pause\item This digit contains a top left corner. 
+   \pause\item We can recognise a top left corner using this mask.
+    \begin{itemize}
+     \item For every black pixel in the mask, we need a black pixel in the image. 
+     \item For every white pixel in the mask, we need a grey pixel in the image. 
+     \item For every grey pixel in the mask, we do not care.
+    \end{itemize}
+   \pause\item The image is represented by a matrix with entries $0$ or $1$
+   \pause\item The mask matrix has a $+1/-1/0$ for every black/white/grey pixel.
+   \pause\item Multiply entries in the digit matrix by corresponding
+    entries in the mask matrix and add them up and subtract $2$.
+   \pause\item Then apply RELU: if the answer is negative, replace it by $0$.
+   \pause\item At the end we have $1$ if there is a top left corner,
+    otherwise $0$.
+   \pause\item We need to do this for each of the 36 pixels in the
+    image, so we find all top left corners.  This is done by a
+    2D-convolution layer in the neural network.
+  \end{itemize}
+ \end{center}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Other feature kernels}
+
+ \begin{itemize}
+  \pause\item We have 12 convolution kernels like the one on the last
+   slide, which detect 12 different features.  
+   \begin{center}
+    \begin{tikzpicture}[scale=0.3]
+     \begin{scope}[shift={( 0, 8)}]
+      \gr{3} \fr0132\fg0011\fg0213\fg2233\fg2031
+      \draw(1.5,-0.6) node{$ 0$};
+      \draw(1.5,-1.4) node{\tiny horizontal};
+     \end{scope}
+     \begin{scope}[shift={( 4, 8)}]
+      \gr{3} \fr1132\fg0011\fg0213\fg2233\fg2031
+      \draw(1.5,-0.6) node{$ 1$};
+      \draw(1.5,-1.4) node{\tiny left end};
+     \end{scope}
+     \begin{scope}[shift={( 8, 8)}]
+      \gr{3} \fr0122\fg0011\fg0213\fg2233\fg2031
+      \draw(1.5,-0.6) node{$ 2$};
+      \draw(1.5,-1.4) node{\tiny right end};
+     \end{scope}
+     \begin{scope}[shift={(16, 8)}]
+      \gr{3} \fr1023\fg0011\fg2031\fg2233\fg0213
+      \draw(1.5,-0.6) node{$ 3$};
+      \draw(1.5,-1.4) node{\tiny vertical};
+     \end{scope}
+     \begin{scope}[shift={(20, 8)}]
+      \gr{3} \fr1022\fg0011\fg2031\fg2233\fg0213
+      \draw(1.5,-0.6) node{$ 4$};
+      \draw(1.5,-1.4) node{\tiny top end};
+     \end{scope}
+     \begin{scope}[shift={(24, 8)}]
+      \gr{3} \fr1123\fg0011\fg2031\fg2233\fg0213
+      \draw(1.5,-0.6) node{$ 5$};
+      \draw(1.5,-1.4) node{\tiny bottom end};
+     \end{scope}
+     \begin{scope}[shift={( 0, 0)}]
+      \gr{3} \fr1022\fr2132\fg0011\fg2233       
+      \draw(1.5,-0.6) node{$ 6$};
+      \draw(1.5,-1.4) node{\tiny top left};
+     \end{scope}
+     \begin{scope}[shift={( 4, 0)}]
+      \gr{3} \fr1022\fr0112\fg0213\fg2031       
+      \draw(1.5,-0.6) node{$ 7$};
+      \draw(1.5,-1.4) node{\tiny top right};
+     \end{scope}
+     \begin{scope}[shift={( 8, 0)}]
+      \gr{3} \fr1123\fr2132\fg0213\fg2031       
+      \draw(1.5,-0.6) node{$ 8$};
+      \draw(1.5,-1.4) node{\tiny bottom left};
+     \end{scope}
+     \begin{scope}[shift={(12, 0)}]
+      \gr{3} \fr0122\fr1223\fg0011\fg2233       
+      \draw(1.5,-0.6) node{$ 9$};
+      \draw(1.5,-1.4) node{\tiny bottom right};
+     \end{scope}
+     \begin{scope}[shift={(20, 0)}]
+      \gr{3} \fr1023\fr2132                     
+      \draw(1.5,-0.6) node{$10$};
+      \draw(1.5,-1.4) node{\tiny left tee};
+     \end{scope}
+     \begin{scope}[shift={(24, 0)}]
+      \gr{3} \fr1023\fr0112                     
+      \draw(1.5,-0.6) node{$11$};
+      \draw(1.5,-1.4) node{\tiny right tee};
+     \end{scope}
+    \end{tikzpicture}
+   \end{center}
+  \pause\item The second neural network layer mostly just adds up the
+   output from the first one, and so counts the number of features of
+   each type. 
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Distinguishing digits} 
+   \begin{center}
+    \begin{tikzpicture}[scale=0.28]
+     \begin{scope}[shift={( 0,12)}]
+      \gr{6} 
+      \fill[\cola] (1,0) rectangle (4,1);
+      \fill[\cola] (1,5) rectangle (4,6);
+      \fill[\cold] (0,1) rectangle (1,5);
+      \fill[\cold] (4,1) rectangle (5,5);
+      \fill[\colg] (0,5) rectangle (1,6);
+      \fill[\colh] (4,5) rectangle (5,6);
+      \fill[\coli] (0,0) rectangle (1,1);
+      \fill[\colj] (4,0) rectangle (5,1);
+      \draw(3,-1.4) node{\tiny one corner of each type};
+     \end{scope}
+     \begin{scope}[shift={( 8,12)}]
+      \gr{6} 
+      \fill[\cold] (4,3) rectangle (5,5);
+      \fill[\cole] (4,5) rectangle (5,6);
+      \fill[\colf] (4,2) rectangle (5,3);
+      \draw(3,-1.4) node{\tiny top end, bottom end};
+     \end{scope}
+     \begin{scope}[shift={(16,12)}]
+      \gr{6} 
+      \fill[\cola] (3,1) rectangle (4,2);
+      \fill[\cola] (2,5) rectangle (3,6);
+      \fill[\colb] (1,5) rectangle (2,6);
+      \fill[\colc] (4,1) rectangle (5,2);
+      \fill[\cold] (2,2) rectangle (3,4);
+      \fill[\cold] (3,4) rectangle (4,5);
+      \fill[\colg] (2,3) rectangle (3,4);
+      \fill[\colh] (3,5) rectangle (4,6);
+      \fill[\coli] (2,1) rectangle (3,2);
+      \fill[\colj] (3,3) rectangle (4,4);
+      \draw(3,-1.4) node{\tiny one corner of each type};
+      \draw(3,-2.4) node{\tiny left end, right end};
+     \end{scope}
+     \begin{scope}[shift={(24,12)}]
+      \gr{6} 
+      \fill[\cola] (1,1) rectangle (3,2);
+      \fill[\cola] (2,3) rectangle (3,4);
+      \fill[\cola] (2,5) rectangle (3,6);
+      \fill[\colb] (0,1) rectangle (1,2);
+      \fill[\colb] (1,3) rectangle (2,4);
+      \fill[\colb] (1,5) rectangle (2,6);
+      \fill[\cold] (3,2) rectangle (4,3);
+      \fill[\cold] (3,4) rectangle (4,5);
+      \fill[\colh] (3,5) rectangle (4,6);
+      \fill[\colj] (3,1) rectangle (4,2);
+      \fill[\coll] (3,3) rectangle (4,4);
+      \draw(3,-1.4) node{\tiny top, bottom right corners};
+      \draw(3,-2.4) node{\tiny left end $\times 3$};
+      \draw(3,-3.4) node{\tiny right tee};
+     \end{scope}
+     \begin{scope}[shift={(32,12)}]
+      \gr{6} 
+      \fill[\cola] (1,2) rectangle (5,3);
+      \fill[\cold] (0,3) rectangle (1,5);
+      \fill[\cold] (5,1) rectangle (6,2);
+      \fill[\cold] (5,3) rectangle (6,4);
+      \fill[\cole] (0,5) rectangle (1,6);
+      \fill[\cole] (5,4) rectangle (6,5);
+      \fill[\colf] (5,0) rectangle (6,1);
+      \fill[\coli] (0,2) rectangle (1,3);
+      \fill[\coll] (5,2) rectangle (6,3);
+      \draw(3,-1.4) node{\tiny bottom left corner};
+      \draw(3,-2.4) node{\tiny top end $\times 2$, bottom end};
+      \draw(3,-3.4) node{\tiny right tee};
+     \end{scope}
+     \begin{scope}[shift={( 0, 0)}]
+      \gr{6}
+      \fill[\cola] (4,0) rectangle (5,1);
+      \fill[\cola] (4,2) rectangle (5,3);
+      \fill[\colb] (3,0) rectangle (4,1);
+      \fill[\colc] (4,5) rectangle (5,6);
+      \fill[\cold] (3,3) rectangle (4,5);
+      \fill[\cold] (5,1) rectangle (6,2);
+      \fill[\colg] (3,5) rectangle (4,6);
+      \fill[\colh] (5,2) rectangle (6,3);
+      \fill[\coli] (3,2) rectangle (4,3);
+      \fill[\colj] (5,0) rectangle (6,1);
+      \draw(3,-1.4) node{\tiny one corner of each type};
+      \draw(3,-2.4) node{\tiny left end, right end};
+     \end{scope}
+     \begin{scope}[shift={( 8, 0)}]
+      \gr{6} 
+      \fill[\cola] (2,0) rectangle (3,1);
+      \fill[\cola] (2,2) rectangle (3,3);
+      \fill[\cold] (1,1) rectangle (2,2);
+      \fill[\cold] (1,3) rectangle (2,4);
+      \fill[\cold] (3,1) rectangle (4,2);
+      \fill[\cole] (1,4) rectangle (2,5);
+      \fill[\colh] (3,2) rectangle (4,3);
+      \fill[\coli] (1,0) rectangle (2,1);
+      \fill[\colj] (3,0) rectangle (4,1);
+      \fill[\colk] (1,2) rectangle (2,3);
+      \draw(3,-1.4) node{\tiny tr, bl, br corners};
+      \draw(3,-2.4) node{\tiny top end};
+      \draw(3,-3.4) node{\tiny left tee};
+     \end{scope}
+     \begin{scope}[shift={(16, 0)}]
+      \gr{6} 
+      \fill[\cola] (4,5) rectangle (5,6);
+      \fill[\colb] (3,5) rectangle (4,6);
+      \fill[\cold] (5,1) rectangle (6,5);
+      \fill[\colf] (5,0) rectangle (6,1);
+      \fill[\colh] (5,5) rectangle (6,6);
+      \draw(3,-1.4) node{\tiny top right corner};
+      \draw(3,-2.4) node{\tiny left, bottom ends};
+     \end{scope}
+     \begin{scope}[shift={(24, 0)}]
+      \gr{6} 
+      \fill[\cola] (1,0) rectangle (3,1);
+      \fill[\cola] (1,2) rectangle (3,3);
+      \fill[\cola] (1,4) rectangle (3,5);
+      \fill[\cold] (0,1) rectangle (1,2);
+      \fill[\cold] (0,3) rectangle (1,4);
+      \fill[\cold] (3,1) rectangle (4,2);
+      \fill[\cold] (3,3) rectangle (4,4);
+      \fill[\colg] (0,4) rectangle (1,5);
+      \fill[\colh] (3,4) rectangle (4,5);
+      \fill[\coli] (0,0) rectangle (1,1);
+      \fill[\colj] (3,0) rectangle (4,1);
+      \fill[\colk] (0,2) rectangle (1,3);
+      \fill[\coll] (3,2) rectangle (4,3);
+      \draw(3,-1.4) node{\tiny one corner of each type};
+      \draw(3,-2.4) node{\tiny left tee, right tee};
+     \end{scope}
+     \begin{scope}[shift={(32, 0)}]
+      \gr{6} 
+      \fill[\cola] (2,3) rectangle (5,4);
+      \fill[\cola] (2,5) rectangle (5,6);
+      \fill[\cold] (1,4) rectangle (2,5);
+      \fill[\cold] (5,4) rectangle (6,5);
+      \fill[\colf] (5,2) rectangle (6,3);
+      \fill[\colg] (1,5) rectangle (2,6);
+      \fill[\colh] (5,5) rectangle (6,6);
+      \fill[\coli] (1,3) rectangle (2,4);
+      \fill[\coll] (5,3) rectangle (6,4);
+      \draw(3,-1.4) node{\tiny tl, tr, bl corners};
+      \draw(3,-2.4) node{\tiny bottom end};
+      \draw(3,-3.4) node{\tiny right tee};
+     \end{scope}
+    \end{tikzpicture}
+   \end{center}
+
+ By counting the features on the previous slide, \\
+ we can distinguish all digits except $2$ and $5$.
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Distinguishing $2$ and $5$} 
+   \begin{center}
+    \begin{tikzpicture}[scale=0.5]
+     \begin{scope}[shift={( 0, 0)}]
+      \gr{6}
+      \fr1041\fr1123\fr2253\fr4355\fr3445
+      \only<2->{
+       \fill[red ] (1,2) rectangle +(1,1);
+       \fill[red ] (4,4) rectangle +(1,1);
+       \draw[ultra thick,magenta] (1.5,2.5) -- (4.5,4.5);
+       \fill[black] (1.5,2.5) circle(0.1);
+       \fill[black] (4.5,4.5) circle(0.1);
+      }
+      \only<3->{
+       \fill[blue] (1,0) rectangle +(1,1);
+       \fill[blue] (4,2) rectangle +(1,1);
+       \draw[ultra thick,cyan   ] (1.5,0.5) -- (4.5,2.5);
+       \fill[black] (1.5,0.5) circle(0.1);
+       \fill[black] (4.5,2.5) circle(0.1);
+      }
+      \end{scope}
+     \begin{scope}[shift={(10, 0)}]
+      \gr{6} \fr2051\fr4153\fr2243\fr2335\fr3455
+      \only<4->{
+       \fill[red ] (2,4) rectangle +(1,1);
+       \fill[red ] (4,2) rectangle +(1,1);
+       \draw[ultra thick,magenta] (2.5,4.5) -- (4.5,2.5);
+       \fill[black] (2.5,4.5) circle(0.1);
+       \fill[black] (4.5,2.5) circle(0.1);
+      }
+      \only<5->{
+       \fill[blue] (2,2) rectangle +(1,1);
+       \fill[blue] (4,0) rectangle +(1,1);
+       \draw[ultra thick,cyan   ] (2.5,2.5) -- (4.5,0.5);
+       \fill[black] (2.5,2.5) circle(0.1);
+       \fill[black] (4.5,0.5) circle(0.1);
+      }
+     \end{scope}
+    \end{tikzpicture}
+   \end{center}
+ \begin{itemize}
+  \pause\item In the digit $2$, the top right corner is above/right of the top left corner
+  \pause\item and the bottom right corner is above/right of the bottom left corner.
+  \pause\item In the digit $5$, the top right corner is below/left of the top left corner
+  \pause\item and the bottom right corner is below/left of the bottom left corner.
+  \pause\item The second layer of the neural network mostly just
+   counts the features, but it also has a couple of extra channels
+   used to detect this difference.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Training a smaller model}
+
+ \begin{center}
+  \begin{tikzpicture}[scale=0.35]
+   \draw[white] (-1,-2) rectangle (23,7);
+   \only<2->{
+    \draw[thick,->] (0,3) -- (4,3);
+    \draw( 2, 3.5) node{$\scriptstyle 6\times 6$};
+   }
+   \only<3->{
+    \draw[thick,rounded corners] (4,0) rectangle (6,6); 
+    \draw( 5,-1.0) node{\tiny features};
+    \draw[thick,->] (6,3) -- (10,3);
+    \draw( 8, 3.5) node{$\scriptstyle 6\times 6\times 3$};
+   }
+   \only<5->{
+    \draw[thick,rounded corners] (10,0) rectangle (12,6); 
+    \draw(11,-1.0) node{\tiny embedding};
+    \draw[thick,->] (12,3) -- (16,3);
+    \draw(14, 3.5) node{$\scriptstyle 3$};
+   }
+   \only<7->{
+    \draw(17,-1.0) node{\tiny output};
+    \draw[thick,rounded corners] (16,0) rectangle (18,6); 
+    \draw[thick,->] (18,3) -- (22,3);
+    \draw(20, 3.5) node{$\scriptstyle 10$};
+   }
+  \end{tikzpicture}
+ \end{center}
+ \begin{itemize}
+  \pause\item The input is a $6\times 6$ image
+  \pause\item The features layer is a convolution layer with three
+  outputs.
+  \pause\item  We think of these as red, green, blue, so
+  the effect is to colour the image.
+  \pause\item The embedding layer outputs a 3D vector.
+  \pause\item It is a dense layer with RELU activation:\\
+   every input is connected to every output with a certain weight.
+  \pause\item The output layer outputs a 10D vector. 
+  \pause\item If entry 6 (for example) is largest, that means the digit is a 6.
+  \pause\item This is another dense layer with RELU activation.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Training a smaller model}
+
+ \begin{center}
+  \begin{tikzpicture}[scale=0.35]
+   \draw[white] (-1,-2) rectangle (23,7);
+    \draw[thick,->] (0,3) -- (4,3);
+    \draw( 2, 3.5) node{$\scriptstyle 6\times 6$};
+    \draw[thick,rounded corners] (4,0) rectangle (6,6); 
+    \draw( 5,-1.0) node{\tiny features};
+    \draw[thick,->] (6,3) -- (10,3);
+    \draw( 8, 3.5) node{$\scriptstyle 6\times 6\times 3$};
+    \draw[thick,rounded corners] (10,0) rectangle (12,6); 
+    \draw(11,-1.0) node{\tiny embedding};
+    \draw[thick,->] (12,3) -- (16,3);
+    \draw(14, 3.5) node{$\scriptstyle 3$};
+    \draw(17,-1.0) node{\tiny output};
+    \draw[thick,rounded corners] (16,0) rectangle (18,6); 
+    \draw[thick,->] (18,3) -- (22,3);
+    \draw(20, 3.5) node{$\scriptstyle 10$};
+  \end{tikzpicture}
+ \end{center}
+ \begin{itemize}
+  \pause\item Each layer has a number of weights, which are
+   adjustable.
+  \pause\item We can feed in the complete list of 3455 possible images
+   and see whether the network gives the right answers.
+  \pause\item Initially it will do very badly, but standard neural
+   network libraries have functions to adjust the weights so it does
+   slightly better. \\
+   (auto-differentiation, back-propagation)
+  \pause\item After doing this a few thousand times, we have a network
+  that classifies perfectly.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Features as colours}
+ The features layer produces output of shape $6\times 6\times 3$.\\
+ We can think of that as a $6\times 6$ array with red, green and blue channels.
+ \begin{center}
+  \only< 2>{\includegraphics[scale=0.25]{images/f0.png}}
+  \only< 3>{\includegraphics[scale=0.25]{images/f1.png}}
+  \only< 4>{\includegraphics[scale=0.25]{images/f2.png}}
+  \only< 5>{\includegraphics[scale=0.25]{images/f3.png}}
+  \only< 6>{\includegraphics[scale=0.25]{images/f4.png}}
+  \only< 7>{\includegraphics[scale=0.25]{images/f5.png}}
+  \only< 8>{\includegraphics[scale=0.25]{images/f6.png}}
+  \only< 9>{\includegraphics[scale=0.25]{images/f7.png}}
+  \only<10>{\includegraphics[scale=0.25]{images/f8.png}}
+  \only<11>{\includegraphics[scale=0.25]{images/f9.png}}
+ \end{center}
+ \only<2->{
+  I have not been able to understand why this works.  It has no
+  obvious correspondence to the kind of features used in the
+  hand-built model.
+ }
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{The 3D embedding}
+
+ \begin{center}
+  \includegraphics[scale=0.3, trim={0cm 2cm 0cm 3cm}, clip]{images/digit_embedding.png}
+ \end{center}
+ \begin{itemize}
+  \pause\item The embedding layer produces a 3D vector for each image.
+  \pause\item The picture shows the 3D vectors for all 3455 possible
+   digit images, coloured according to which digit they represent.
+  \pause\item Points of the same colour cluster together.
+  \pause\item The output layer effectively finds planes that separate
+   the clusters from each other, and so determines what digit each
+   point represents.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Letters}
+ \begin{itemize}
+  \pause\item The letters CHIJLOTUXY can be drawn as $3\times 3$ images:
+   \begin{center}
+    \includegraphics[scale=0.3]{images/letters.png}
+   \end{center}
+  \pause\item A network quite similar to the digit network can count
+   the letters seen in an image: 
+   \begin{center}
+    \includegraphics[scale=0.3]{images/jollity.png}
+   \end{center}
+   \texttt{\{i: 1; y: 1; j: 1; o: 1; l: 2; t: 1;\}}
+  \pause\item We can also make a network that will return the string
+  ``JOLLITY'', but that needs additional techniques (recurrent layers).
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Noughts and crosses}
+ \begin{center}
+  \includegraphics[scale=0.3]{images/ox.png}
+ \end{center}
+ \begin{itemize}
+  \pause\item How to win at noughts and crosses?
+  \pause\item There is a well-known algorithm (see e.g. Wikipedia)
+  \pause\item There are only 4520 positions that can be reached by
+   normal play, and the value of each position can be calculated by a
+   standard method working backwards from winning/losing/drawn
+   positions.
+  \pause\item We can train a neural network to replicate the known
+   solution.  
+  \pause\item We can train a neural network to improve by playing
+  against itself.
+ \end{itemize}
+\end{frame}
+
+\begin{frame}[t]
+ \frametitle{Conway's Game of Life}
+ \begin{center}
+  \includegraphics[scale=0.3]{images/life.png}
+ \end{center}
+ \begin{itemize}
+  \pause\item We have a square grid, with some cells ``live''.
+  \pause\item The grid changes with every tick: 
+   \begin{itemize}
+    \pause\item A dead cell becomes live if it has precisely two live
+     neighbours
+    \pause\item A live cell becomes dead if it has ${<2}$ or ${>3}$ live neighbours. 
+   \end{itemize}
+  \pause\item Alternatively:
+   \begin{itemize}
+    \pause\item Let $n$ be twice the number of live neighbours, plus one if
+     the cell itself is live.
+    \pause\item The cell is live at the next tick if $n$ is $5$, $6$ or $7$.
+    \pause\item Equivalently, put 
+     \[ m = \max(0,n-4) - \max(0,n-5) - \max(0,n-7) + \max(0,n-8). \]
+     This is $1$ if the cell will be live, $0$ if the cell will be
+     dead.
+   \end{itemize}
+  \pause\item This last formulation can be translated directly into a
+   convolutional neural network layer with RELU activation.
+ \end{itemize}
+\end{frame}
+
+\end{document}
