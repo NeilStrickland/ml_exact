@@ -1,6 +1,12 @@
 *.log
 *.out
 *.aux
+*.nav
+*.snm
+*.toc
+*.fls
+*.fdb_latexmk
+*.out
 
 __pycache__/
 *.py[cod]
