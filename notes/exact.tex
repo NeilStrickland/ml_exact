@@ -20,6 +20,7 @@
 \newcommand{\bt}        {\beta} 
 \newcommand{\gm}        {\gamma}
 \newcommand{\dl}        {\delta}
+\newcommand{\ep}        {\epsilon}
 \newcommand{\zt}        {\zeta}
 \newcommand{\tht}       {\theta}
 \newcommand{\lm}        {\lambda}
@@ -72,8 +73,14 @@
 \maketitle 
 
 
-Here we discuss some neural networks where one can specify the weights
-explicitly. 
+Here we discuss some small neural networks where one can specify the
+weights explicitly.  Throughout, we will use the following notation
+for the RELU activation function:
+\[ t_+ = \max(0,t) = \begin{cases}
+    0 & \text{ if } t \leq 0 \\
+    t & \text{ if } t \geq 0.
+   \end{cases}
+\]
 
 \section{Binary boolean functions}
 
@@ -121,7 +128,7 @@ y\oplus z$.
 \section{Digit recognition}
 
 A standard initial exercise in Machine Learning is to recognise
-images of handwritten digits from the mnist dataset.  Here we do an
+images of handwritten digits from the MNIST dataset.  Here we do an
 even simpler version of that.
 
 Consider digits drawn as $6\tm 6$ pixel images using straight
@@ -170,17 +177,18 @@ shape $3\tm 3$, whose effect is illustrated by the pictures below.
  \end{tikzpicture}
 \end{center}
 In more detail, we say that a pixel has type $i$ if the surrounding
-$3\tm 3$ block matches the above picture marked $i$, in the sense
-that black pixels must be black, white pixels must be white, and grey
+$3\tm 3$ block matches the above picture marked $i$, in the sense that
+black pixels must be black, white pixels must be white, and grey
 pixels can be either colour.  To interpret this for pixels on the
 edge, we assume that the image is surrounded by white pixels.  For a
 valid digit image, each black pixel must have type $i$ for some $i$.
-If we start with an image represented as an element of
-$M_6(\{0,1\})$, then the convolutional layer will replace it by an
-element of $M_6(\{0,1\}^{12})$.  If a pixel has type $i$ for some
-$i$, then the corresponding entry in the new matrix will be $e_i$.
-If a pixel does not have type $i$ for any $i$ then the corresponding
-entry will be $0$.  
+If we start with an image represented as an element of $M_6(\{0,1\})$
+(i.e. a $6\times 6$ matrix with entries in $\{0,1\}$), then the
+convolutional layer will replace it by an element of
+$M_6(\{0,1\}^{12})$.  If a pixel has type $i$ for some $i$, then the
+corresponding entry in the new matrix will be the standard basis
+vector $e_i$.  If a pixel does not have type $i$ for any $i$ then the
+corresponding entry will be $0$.
 
 We can now take the sum over all matrix entries to count the total
 number of pixels of each type.  The numbers for types $0$ and $3$
@@ -206,12 +214,12 @@ For the convolutional layer, we can interpret the three output
 channels as red, green and blue, so the layer has the effect of
 colouring the image.  The kernels can be displayed as follows:
 \begin{center}
- \includegraphics[scale=0.5]{digit_kernels.png}
+ \includegraphics[scale=0.5]{images/digit_kernels.png}
 \end{center}
 
 The effect on a random selection of examples is shown below.
 \begin{center}
- \includegraphics[scale=0.5]{digit_features.png}
+ \includegraphics[scale=0.5]{images/digit_features.png}
 \end{center}
 
 The output of the second layer gives a point in $\R^3$ for each digit
@@ -219,7 +227,7 @@ image.  These points are best displayed using a 3D viewer which allows
 the diagram to be rotated interactively.  The figure below shows the
 view from one angle (with different digits marked in different colours).
 \begin{center}
- \includegraphics[scale=0.5]{digit_embedding.png}
+ \includegraphics[scale=0.5]{images/digit_embedding.png}
 \end{center}
 
 \section{Noughts and crosses}
@@ -274,15 +282,15 @@ inappropriate.
 Conway's Game of Life can be described as follows.  Fix $N$ and let
 $X$ be the set of $N\tm N$ matrices with entries in $\{0,1\}$.  For
 $A\in X$ we have $A_{ij}\in\{0,1\}$ for $0\leq i,j<N$, and we take
-$A_{ij}$ to be $0$ for all other pairs $(i,j)$.  In this extended
-matrix, every entry $A_{ij}$ has $8$ adjacent entries; we define
-$(NA)_{ij}$ to be the sum of these.  We then define $(PA)_{ij}$ to be
-$1$ if $0\leq i,j<N$ and (($A_{ij}=0$ and $(NA)_{ij}=3$) or  
+$A_{ij}$ to be $0$ for all other pairs $(i,j)\in\Z\times\Z$.  In this
+extended matrix, every entry $A_{ij}$ has $8$ adjacent entries; we
+define $(NA)_{ij}$ to be the sum of these.  We then define $(PA)_{ij}$
+to be $1$ if $0\leq i,j<N$ and (($A_{ij}=0$ and $(NA)_{ij}=3$) or
 ($A_{ij}=1$ and $(NA)_{ij}\in\{2,3\}$)).  This defines $P\:X\to X$,
 and the idea is to study the sequence $(P^nA)_{n\in\N}$.  Here,
 however, we just want a convolutional neural network to calculate the
 function $P$.  The first step is to define $QA=A+2NA$; we then have
-$(PA)_{ij}=1$ iff $(QA)_{ij}\in\{5,6,7\}$.  Also, if we put 
+$(PA)_{ij}=1$ iff $(QA)_{ij}\in\{5,6,7\}$.  Also, if we put
 \[ f(x)=(x-4)_+ - (x-5)_+ - (x-7)_+ + (x-8)_+,\]
 we find that for $x\in\Z$ we have $f(x)=1$ if $x\in\{5,6,7\}$ and
 $f(x)=0$ otherwise; so $(PA)_{ij}=f((QA)_{ij})$.  This description of
@@ -598,7 +606,7 @@ We now prove something slightly stronger:
 
 \begin{example}\label{eg-first}
  Given a list $(x_0,\dotsc,x_{n-1})\in\{0,1\}^n$, we can define
- $y_i=p\left(x_i-\sum_{j<i}x_j\right)$.  If $x=0$ then $y=0$.
+ $y_i=\left(x_i-\sum_{j<i}x_j\right)_+$.  If $x=0$ then $y=0$.
  Otherwise, if $i$ is least such that $x_i=1$ then $y=e_i$.
 \end{example}
 
