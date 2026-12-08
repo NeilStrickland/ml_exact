@@ -6,6 +6,7 @@ import keras
 from keras import layers, initializers
 from plotly.subplots import make_subplots
 from plotly import graph_objects as go
+from IPython.display import display
 import ipywidgets as widgets
 
 # Here we build a handcrafted model that computes the
@@ -40,14 +41,14 @@ class LifeModel(keras.Model):
             padding='same', 
             input_shape=(height, width, 1), 
             activation='relu',
-            kernel_initializer=initializers.Constant(m3),
-            bias_initializer=initializers.Constant(b),
+            kernel_initializer=initializers.Constant(m3), # type: ignore
+            bias_initializer=initializers.Constant(b), # type: ignore
             trainable=False
         )(reshape0)
         dense = layers.Dense(
             units=1, 
-            kernel_initializer=initializers.Constant(m4),
-            bias_initializer=initializers.Constant([0]),
+            kernel_initializer=initializers.Constant(m4), # type: ignore
+            bias_initializer=initializers.Constant([0]), # type: ignore
             trainable=False
         )(conv)
 
@@ -99,15 +100,24 @@ class LifeBoard:
                     [0,1,0,0,0,0,1],
                     [1,0,0,0,0,0,0],
                     [1,0,0,0,0,0,1],
-                    [1,1,1,1,1,1,0]])
+                    [1,1,1,1,1,1,0]]),
+        "gosper_gun" : np.array([
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],
+                    [0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],
+                    [1,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                    [1,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]),
     }
-    block = np.ones((2,2))
 
-    def __init__(self, height=None, width=None, cells=None):
+    def __init__(self, height=1, width=1, cells=None):
         if cells is None:
             self.height = height
             self.width = width
-            self.cells = np.zeros((height, width), dtype=np.int32)
+            self.cells = np.zeros((height, width), dtype=np.int32) # type: ignore
         else:
             self.cells = np.array(cells, dtype=np.int32)
             self.height, self.width = self.cells.shape
@@ -120,6 +130,7 @@ class LifeBoard:
         if isinstance(pattern, str):
             pattern = LifeBoard.basic[pattern]
         p = LifeBoard.twist(twist, pattern)
+        assert p is not None
         h, w = p.shape
         self.cells[y0:y0+h, x0:x0+w] = p
 
